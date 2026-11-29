@@ -1,17 +1,14 @@
 <?php
 /**
- * KONFIGURASI DATABASE CLOUD
- * Setiap anggota tim yang menjalankan App Server (XAMPP/Laragon)
- * akan menghubungkan kodenya ke host Cloud Database ini.
+ * KONFIGURASI DATABASE CLOUD (TiDB Cloud Serverless)
+ * Terhubung ke cluster: sisterchat-db (Singapore / AWS)
  */
 
-// Ganti nilai-nilai di bawah ini sesuai akun Cloud Database kalian
-// (Contoh: Aiven, Clever Cloud, Supabase MySQL, FreeDB, atau remote IP)
-define('DB_HOST', 'localhost');      // Ganti dengan host cloud, misal: mysql-xxxx.aivencloud.com
-define('DB_PORT', '3306');           // Port database cloud (misal 3306 atau port custom Aiven)
-define('DB_USER', 'root');           // Username database cloud
-define('DB_PASS', '');               // Password database cloud
-define('DB_NAME', 'distributed_chat'); // Nama database
+define('DB_HOST', 'gateway01.ap-southeast-1.prod.aws.tidbcloud.com');
+define('DB_PORT', '4000');
+define('DB_USER', '3sGAnVuQmrQ5opC.root');
+define('DB_PASS', 'rIjZDstHRqiko0tR');
+define('DB_NAME', 'test');
 
 // Path lokal untuk penyimpanan file backup di PC/Laptop pengelola backup
 define('BACKUP_DIR', __DIR__ . '/backups/');
@@ -21,15 +18,21 @@ function getDbConnection() {
     if ($pdo === null) {
         $dsn = "mysql:host=" . DB_HOST . ";port=" . DB_PORT . ";dbname=" . DB_NAME . ";charset=utf8mb4";
         try {
-            $pdo = new PDO($dsn, DB_USER, DB_PASS, [
+            // TiDB Serverless mewajibkan koneksi terenkripsi (SSL)
+            // Menggunakan @ untuk menekan warning deprecation di PHP 8.5
+            $options = [
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                PDO::ATTR_TIMEOUT => 5 // Timeout 5 detik jika server cloud lambat
-            ]);
+                PDO::ATTR_TIMEOUT => 10,
+                @PDO::MYSQL_ATTR_SSL_CA => true,
+                @PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT => false
+            ];
+
+            $pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
         } catch (PDOException $e) {
             die(json_encode([
                 'status' => 'error',
-                'message' => 'Koneksi ke Cloud Database Gagal: ' . $e->getMessage()
+                'message' => 'Koneksi ke TiDB Cloud Database Gagal: ' . $e->getMessage()
             ]));
         }
     }
