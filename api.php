@@ -87,6 +87,58 @@ try {
             $response = ['status' => 'success', 'message' => 'Berhasil logout'];
             break;
 
+        case 'register':
+            $fullName = trim($_POST['full_name'] ?? '');
+            $username = trim($_POST['username'] ?? '');
+            $email = trim($_POST['email'] ?? '');
+            $password = trim($_POST['password'] ?? '');
+
+            if (empty($fullName) || empty($username) || empty($password)) {
+                $response = ['status' => 'error', 'message' => 'Nama lengkap, username, dan password wajib diisi'];
+                break;
+            }
+
+            if (empty($email)) {
+                $email = strtolower($username) . '@citcat.local';
+            }
+
+            // Cek apakah username atau email sudah terdaftar di TiDB Cloud
+            $checkStmt = $db->prepare("SELECT id FROM users WHERE username = :u OR email = :e LIMIT 1");
+            $checkStmt->execute([':u' => $username, ':e' => $email]);
+            if ($checkStmt->fetch()) {
+                $response = ['status' => 'error', 'message' => 'Username atau email sudah digunakan'];
+                break;
+            }
+
+            // Simpan password hash (dan simpan ke database cloud)
+            $hashedPassword = password_hash($password, PASSWORD_BCRYPT);
+            $insertStmt = $db->prepare("INSERT INTO users (username, email, password, full_name) VALUES (:u, :e, :p, :f)");
+            $insertStmt->execute([
+                ':u' => $username,
+                ':e' => $email,
+                ':p' => $hashedPassword,
+                ':f' => $fullName
+            ]);
+
+            $newId = $db->lastInsertId();
+
+            // Langsung set session login
+            $_SESSION['user_id'] = $newId;
+            $_SESSION['username'] = $username;
+            $_SESSION['full_name'] = $fullName;
+
+            $response = [
+                'status' => 'success',
+                'message' => 'Pendaftaran akun berhasil!',
+                'user' => [
+                    'id' => $newId,
+                    'username' => $username,
+                    'full_name' => $fullName,
+                    'email' => $email
+                ]
+            ];
+            break;
+
         case 'get_current_user':
             if (!isset($_SESSION['user_id'])) {
                 $response = ['status' => 'unauthenticated', 'message' => 'Belum login'];

@@ -109,6 +109,7 @@
                     <p class="text-sm text-slate-500 mt-1">Masuk untuk melanjutkan percakapanmu.</p>
                 </div>
 
+                <!-- FORM LOGIN -->
                 <form id="citcatLoginForm" class="space-y-4">
                     <div>
                         <label class="block text-xs font-medium text-[#243751] mb-1.5">Username atau email</label>
@@ -121,7 +122,7 @@
                         <div class="relative">
                             <input type="password" id="loginPassInput" required placeholder="Masukkan password" 
                                    class="w-full px-4 py-3.5 bg-white border border-[#DCE3EE] rounded-xl text-sm text-[#172E54] focus:outline-none focus:ring-2 focus:ring-[#172E54] transition">
-                            <button type="button" onclick="togglePassVisibility()" class="absolute right-4 top-3.5 text-slate-400 hover:text-slate-600">
+                            <button type="button" onclick="togglePassVisibility('loginPassInput', 'eyeIcon')" class="absolute right-4 top-3.5 text-slate-400 hover:text-slate-600">
                                 <i id="eyeIcon" class="fa-regular fa-eye"></i>
                             </button>
                         </div>
@@ -132,7 +133,7 @@
                             <input type="checkbox" checked class="rounded border-slate-300 text-[#172E54] focus:ring-[#172E54]">
                             <span>Ingat saya</span>
                         </label>
-                        <a href="javascript:void(0)" onclick="alert('Gunakan password default: password123')" class="text-[#172E54] font-medium hover:underline">Lupa password?</a>
+                        <a href="javascript:void(0)" onclick="alert('Gunakan akun tim: user1 s/d user4 dengan password: password123')" class="text-[#172E54] font-medium hover:underline">Lupa password?</a>
                     </div>
 
                     <div id="loginFeedback" class="hidden p-3 rounded-xl text-xs font-medium"></div>
@@ -143,8 +144,45 @@
                     </button>
                 </form>
 
+                <!-- FORM DAFTAR / REGISTER (TOGGLEABLE) -->
+                <form id="citcatRegisterForm" class="hidden space-y-3.5">
+                    <div>
+                        <label class="block text-xs font-medium text-[#243751] mb-1">Nama Lengkap</label>
+                        <input type="text" id="regFullName" required placeholder="contoh: Aprilia Alfa" 
+                               class="w-full px-4 py-2.5 bg-white border border-[#DCE3EE] rounded-xl text-sm text-[#172E54] focus:outline-none focus:ring-2 focus:ring-[#172E54] transition">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-[#243751] mb-1">Username</label>
+                        <input type="text" id="regUsername" required placeholder="contoh: aprilia" 
+                               class="w-full px-4 py-2.5 bg-white border border-[#DCE3EE] rounded-xl text-sm text-[#172E54] focus:outline-none focus:ring-2 focus:ring-[#172E54] transition">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-[#243751] mb-1">Email <span class="text-slate-400 font-normal">(opsional)</span></label>
+                        <input type="text" id="regEmail" placeholder="contoh: aprilia@email.com" 
+                               class="w-full px-4 py-2.5 bg-white border border-[#DCE3EE] rounded-xl text-sm text-[#172E54] focus:outline-none focus:ring-2 focus:ring-[#172E54] transition">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-[#243751] mb-1">Password</label>
+                        <div class="relative">
+                            <input type="password" id="regPassword" required placeholder="Buat password baru" 
+                                   class="w-full px-4 py-2.5 bg-white border border-[#DCE3EE] rounded-xl text-sm text-[#172E54] focus:outline-none focus:ring-2 focus:ring-[#172E54] transition">
+                            <button type="button" onclick="togglePassVisibility('regPassword', 'eyeRegIcon')" class="absolute right-4 top-2.5 text-slate-400 hover:text-slate-600">
+                                <i id="eyeRegIcon" class="fa-regular fa-eye"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="regFeedback" class="hidden p-3 rounded-xl text-xs font-medium"></div>
+
+                    <button type="submit" class="w-full py-3 bg-[#172E54] hover:bg-[#253F65] text-white font-semibold rounded-xl text-sm flex items-center justify-center gap-2 shadow-md transition mt-2">
+                        <span>Daftarkan Akun ke TiDB Cloud</span>
+                        <i class="fa-solid fa-cloud-arrow-up text-xs"></i>
+                    </button>
+                </form>
+
                 <div class="text-xs text-center text-slate-500">
-                    Belum punya akun? <span class="font-semibold text-[#172E54] cursor-pointer" onclick="alert('Akun telah dibuat di TiDB Cloud: user1 s/d user4 (password123)')">Daftar sekarang</span>
+                    <span id="authToggleText">Belum punya akun?</span> 
+                    <span id="authToggleBtn" class="font-semibold text-[#172E54] cursor-pointer hover:underline" onclick="toggleAuthMode()">Daftar sekarang</span>
                 </div>
 
                 <!-- Privacy Box -->
@@ -504,29 +542,63 @@
             }
         });
 
-        function setupAuthenticatedUser(user) {
-            currentAuthUser = user;
-            document.getElementById('loginScreen').classList.add('hidden');
-            document.getElementById('mainAppScreen').classList.remove('hidden');
+        // 3.1 PROSES REGISTER FORM (DAFTAR KE CLOUD)
+        document.getElementById('citcatRegisterForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const fullName = document.getElementById('regFullName').value.trim();
+            const username = document.getElementById('regUsername').value.trim();
+            const email = document.getElementById('regEmail').value.trim();
+            const password = document.getElementById('regPassword').value.trim();
+            const feedback = document.getElementById('regFeedback');
 
-            document.getElementById('navUserInitial').textContent = user.full_name.charAt(0).toUpperCase();
-            document.getElementById('navUserName').textContent = user.username;
-            document.getElementById('loggedUsernameLabel').textContent = '@' + user.username;
+            const fd = new FormData();
+            fd.append('full_name', fullName);
+            fd.append('username', username);
+            fd.append('email', email);
+            fd.append('password', password);
 
-            loadUsers();
-            loadCitcatBackups();
+            try {
+                const res = await fetch('api.php?action=register', { method: 'POST', body: fd });
+                const data = await res.json();
+
+                if (data.status === 'success') {
+                    feedback.className = "p-3 rounded-xl text-xs font-medium bg-emerald-100 text-emerald-800 block";
+                    feedback.textContent = data.message;
+                    setTimeout(() => setupAuthenticatedUser(data.user), 500);
+                } else {
+                    feedback.className = "p-3 rounded-xl text-xs font-medium bg-rose-100 text-rose-800 block";
+                    feedback.textContent = data.message;
+                }
+            } catch (err) {
+                feedback.className = "p-3 rounded-xl text-xs font-medium bg-rose-100 text-rose-800 block";
+                feedback.textContent = "Koneksi gagal: " + err.message;
+            }
+        });
+
+        function toggleAuthMode() {
+            const loginForm = document.getElementById('citcatLoginForm');
+            const regForm = document.getElementById('citcatRegisterForm');
+            const toggleText = document.getElementById('authToggleText');
+            const toggleBtn = document.getElementById('authToggleBtn');
+
+            if (loginForm.classList.contains('hidden')) {
+                // Switch to Login
+                loginForm.classList.remove('hidden');
+                regForm.classList.add('hidden');
+                toggleText.textContent = "Belum punya akun?";
+                toggleBtn.textContent = "Daftar sekarang";
+            } else {
+                // Switch to Register
+                loginForm.classList.add('hidden');
+                regForm.classList.remove('hidden');
+                toggleText.textContent = "Sudah punya akun?";
+                toggleBtn.textContent = "Masuk di sini";
+            }
         }
 
-        async function handleLogout() {
-            if (!confirm('Apakah kamu yakin ingin keluar?')) return;
-            clearInterval(messagePollingInterval);
-            await fetch('api.php?action=logout');
-            location.reload();
-        }
-
-        function togglePassVisibility() {
-            const passField = document.getElementById('loginPassInput');
-            const icon = document.getElementById('eyeIcon');
+        function togglePassVisibility(inputId = 'loginPassInput', iconId = 'eyeIcon') {
+            const passField = document.getElementById(inputId);
+            const icon = document.getElementById(iconId);
             if (passField.type === 'password') {
                 passField.type = 'text';
                 icon.className = 'fa-regular fa-eye-slash';
