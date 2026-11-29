@@ -520,21 +520,32 @@
             const password = document.getElementById('loginPassInput').value.trim();
             const feedback = document.getElementById('loginFeedback');
 
+            feedback.className = "p-3 rounded-xl text-xs font-medium bg-blue-100 text-blue-800 block";
+            feedback.textContent = "Sedang memverifikasi ke TiDB Cloud...";
+
             const fd = new FormData();
             fd.append('username', username);
             fd.append('password', password);
 
             try {
                 const res = await fetch('api.php?action=login', { method: 'POST', body: fd });
-                const data = await res.json();
+                const text = await res.text();
+                let data;
+                try {
+                    data = JSON.parse(text);
+                } catch(e) {
+                    feedback.className = "p-3 rounded-xl text-xs font-medium bg-rose-100 text-rose-800 block";
+                    feedback.textContent = "Respon server tidak valid: " + text.substring(0, 100);
+                    return;
+                }
 
                 if (data.status === 'success') {
                     feedback.className = "p-3 rounded-xl text-xs font-medium bg-emerald-100 text-emerald-800 block";
                     feedback.textContent = data.message;
-                    setTimeout(() => setupAuthenticatedUser(data.user), 400);
+                    setupAuthenticatedUser(data.user);
                 } else {
                     feedback.className = "p-3 rounded-xl text-xs font-medium bg-rose-100 text-rose-800 block";
-                    feedback.textContent = data.message;
+                    feedback.textContent = data.message || "Gagal login";
                 }
             } catch (err) {
                 feedback.className = "p-3 rounded-xl text-xs font-medium bg-rose-100 text-rose-800 block";
