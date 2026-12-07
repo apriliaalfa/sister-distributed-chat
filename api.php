@@ -441,6 +441,41 @@ try {
             ];
             break;
 
+        // ==========================================
+        // 6. MONITOR CLOUD DATABASE (KHUSUS ADMIN CLOUD - READ ONLY)
+        // ==========================================
+        case 'admin_cloud_monitor':
+            if (!isset($_SESSION['user_id']) || ($_SESSION['username'] ?? '') !== 'admin_cloud') {
+                $response = [
+                    'status' => 'forbidden',
+                    'message' => 'Akses ditolak! Halaman monitoring ini hanya khusus untuk @admin_cloud.'
+                ];
+                break;
+            }
+
+            $totalUsers = (int)$db->query("SELECT COUNT(*) FROM users WHERE username NOT IN ('admin_cloud', 'admin_backup')")->fetchColumn();
+            $totalMessages = (int)$db->query("SELECT COUNT(*) FROM messages")->fetchColumn();
+
+            $stmt = $db->query("
+                SELECT m.id, m.message_text, m.sent_at,
+                       u_from.username AS sender_username, u_from.full_name AS sender_name,
+                       u_to.username AS receiver_username, u_to.full_name AS receiver_name
+                FROM messages m
+                JOIN users u_from ON m.sender_id = u_from.id
+                JOIN users u_to ON m.receiver_id = u_to.id
+                ORDER BY m.sent_at DESC
+            ");
+            $allMessages = $stmt->fetchAll();
+
+            $response = [
+                'status' => 'success',
+                'total_users' => $totalUsers,
+                'total_messages' => $totalMessages,
+                'cloud_time' => getCloudServerTime(),
+                'messages' => $allMessages
+            ];
+            break;
+
         default:
             $response = ['status' => 'error', 'message' => 'Action tidak dikenali'];
             break;

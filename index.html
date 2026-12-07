@@ -228,12 +228,16 @@
                         <i class="fa-solid fa-hard-drive text-base"></i>
                         <span class="text-[10px]">Backup</span>
                     </button>
+                    <button onclick="switchTab('cloud_monitor')" id="navBtnCloud" class="hidden w-12 h-12 rounded-xl flex flex-col items-center justify-center text-xs gap-1 text-slate-300 hover:bg-white/10 transition">
+                        <i class="fa-solid fa-cloud text-base"></i>
+                        <span class="text-[10px]">Cloud</span>
+                    </button>
                 </div>
             </div>
 
             <!-- Bottom User & Settings -->
             <div class="flex flex-col items-center gap-4">
-                <button onclick="switchTab('backup')" title="Pengaturan Sistem" class="text-slate-300 hover:text-white transition">
+                <button id="navBtnGear" onclick="switchTab(currentAuthUser && currentAuthUser.username === 'admin_cloud' ? 'cloud_monitor' : 'backup')" title="Pengaturan Sistem" class="text-slate-300 hover:text-white transition">
                     <i class="fa-solid fa-gear text-lg"></i>
                 </button>
                 <div class="flex flex-col items-center gap-1 cursor-pointer" onclick="handleLogout()" title="Klik untuk Logout">
@@ -460,6 +464,77 @@
                 </div>
             </div>
         </div>
+
+        <!-- VIEW 3: ADMIN CLOUD DATABASE MONITOR VIEW (READ-ONLY) -->
+        <div id="cloudAdminViewArea" class="hidden flex-1 bg-[#F5F7FB] overflow-y-auto custom-scroll p-6 sm:p-10">
+            <div class="max-w-5xl mx-auto space-y-8">
+                <div>
+                    <span class="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">ADMIN CLOUD DATABASE / MONITORING</span>
+                    <h1 class="text-2xl sm:text-3xl font-bold text-[#172E54] mt-1">Pusat Data TiDB Cloud.</h1>
+                    <p class="text-sm text-slate-500 mt-1">Pantau seluruh lalu lintas pesan dan pengguna yang masuk ke Cloud Database secara real-time (Read-Only).</p>
+                </div>
+
+                <!-- Metrics Row -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-5">
+                    <div class="bg-[#172E54] text-white p-6 rounded-3xl shadow-lg">
+                        <div class="text-xs text-[#BDCDE4] font-medium">Cluster Cloud</div>
+                        <div class="text-lg font-bold mt-1">sisterchat-db</div>
+                        <div class="text-[11px] text-[#DCE8FF] mt-2 flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400"></span> TiDB Serverless (WIB)
+                        </div>
+                    </div>
+                    <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
+                        <div class="text-xs text-slate-400 font-medium">Total Pengguna Chat</div>
+                        <div id="cloudStatUsers" class="text-3xl font-bold text-[#172E54] mt-1">0</div>
+                        <div class="text-[11px] text-slate-400 mt-2">Akun aktif terdaftar</div>
+                    </div>
+                    <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
+                        <div class="text-xs text-slate-400 font-medium">Total Pesan Tersimpan</div>
+                        <div id="cloudStatMessages" class="text-3xl font-bold text-[#172E54] mt-1">0</div>
+                        <div id="cloudStatTime" class="text-[11px] text-slate-400 mt-2">Sinkronisasi waktu cloud...</div>
+                    </div>
+                </div>
+
+                <!-- Read-Only Notice -->
+                <div class="p-4 bg-white rounded-2xl border border-slate-200 flex items-start gap-3 shadow-sm">
+                    <i class="fa-solid fa-eye text-[#172E54] mt-1"></i>
+                    <p class="text-xs text-slate-500 leading-relaxed">
+                        <strong>Mode Read-Only:</strong> Admin Cloud Database bertugas memantau ketersediaan, sinkronisasi waktu, dan aliran data di server pusat tanpa fitur mengirim atau membalas chat.
+                    </p>
+                </div>
+
+                <!-- All Cloud Messages Table -->
+                <div class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-sm space-y-4">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h3 class="font-bold text-lg text-[#172E54]">Semua Percakapan di Cloud Database</h3>
+                            <p class="text-xs text-slate-400">Otomatis diperbarui setiap 5 detik dari TiDB Cloud</p>
+                        </div>
+                        <button onclick="loadCloudMonitor()" class="px-4 py-2 bg-[#E8EEFA] hover:bg-[#DCE8FF] text-[#172E54] rounded-xl text-xs font-semibold transition">
+                            <i class="fa-solid fa-rotate-right mr-1"></i> Refresh
+                        </button>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead>
+                                <tr class="text-slate-400 border-b border-slate-100 uppercase tracking-wider text-[10px]">
+                                    <th class="pb-3 font-semibold">Waktu Server Cloud (WIB)</th>
+                                    <th class="pb-3 font-semibold">Pengirim</th>
+                                    <th class="pb-3 font-semibold">Penerima</th>
+                                    <th class="pb-3 font-semibold">Isi Pesan</th>
+                                </tr>
+                            </thead>
+                            <tbody id="cloudMonitorTableBody" class="divide-y divide-slate-100 text-slate-600">
+                                <tr>
+                                    <td colspan="4" class="py-6 text-center text-slate-400">Memuat data dari TiDB Cloud...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- ============================================================== -->
@@ -469,6 +544,7 @@
         let currentAuthUser = null;
         let selectedChatId = null;
         let messagePollingInterval = null;
+        let cloudMonitorPollingInterval = null;
         let timeSyncInterval = null;
 
         document.addEventListener('DOMContentLoaded', () => {
@@ -628,19 +704,35 @@
             document.getElementById('navUserName').textContent = user.username;
             document.getElementById('loggedUsernameLabel').textContent = '@' + user.username;
 
-            const isSystemAdmin = (user.username === 'admin_cloud' || user.username === 'admin_backup');
+            const username = user.username;
             const btnChat = document.getElementById('navBtnChat');
             const btnContacts = document.getElementById('navBtnContacts');
+            const btnBackup = document.getElementById('navBtnBackup');
+            const btnCloud = document.getElementById('navBtnCloud');
 
-            if (isSystemAdmin) {
-                // Admin Cloud & Pengelola Backup tidak memakai fitur chat
+            if (username === 'admin_cloud') {
+                // Admin Cloud: khusus monitoring Cloud Database (Read-Only), tanpa chat & backup lokal
                 btnChat.classList.add('hidden');
                 btnContacts.classList.add('hidden');
+                btnBackup.classList.add('hidden');
+                btnCloud.classList.remove('hidden');
+                switchTab('cloud_monitor');
+                clearInterval(cloudMonitorPollingInterval);
+                cloudMonitorPollingInterval = setInterval(loadCloudMonitor, 5000);
+            } else if (username === 'admin_backup') {
+                // Pengelola Backup: khusus Backup & Restore penuh, tanpa chat
+                btnChat.classList.add('hidden');
+                btnContacts.classList.add('hidden');
+                btnBackup.classList.remove('hidden');
+                btnCloud.classList.add('hidden');
                 updateBackupAccessUI(user);
                 switchTab('backup');
             } else {
+                // User Biasa: Chat, Kontak, dan Backup chat pribadi
                 btnChat.classList.remove('hidden');
                 btnContacts.classList.remove('hidden');
+                btnBackup.classList.remove('hidden');
+                btnCloud.classList.add('hidden');
                 updateBackupAccessUI(user);
                 switchTab('chat');
                 loadUsers();
@@ -676,6 +768,7 @@
         async function handleLogout() {
             if (!confirm('Apakah kamu yakin ingin keluar?')) return;
             clearInterval(messagePollingInterval);
+            clearInterval(cloudMonitorPollingInterval);
             await fetch('api.php?action=logout');
             location.reload();
         }
@@ -801,34 +894,75 @@
             }
         });
 
-        // 7. TAB NAVIGATION (CHAT vs CONTACTS vs BACKUP)
+        // 7. TAB NAVIGATION (CHAT vs CONTACTS vs BACKUP vs CLOUD MONITOR)
         function switchTab(tab) {
             const chatView = document.getElementById('chatViewArea');
             const backupView = document.getElementById('backupViewArea');
+            const cloudView = document.getElementById('cloudAdminViewArea');
             const btnChat = document.getElementById('navBtnChat');
             const btnContacts = document.getElementById('navBtnContacts');
             const btnBackup = document.getElementById('navBtnBackup');
+            const btnCloud = document.getElementById('navBtnCloud');
 
-            // Reset state
-            btnChat.className = "w-12 h-12 rounded-xl flex flex-col items-center justify-center text-xs gap-1 text-slate-300 hover:bg-white/10 transition";
-            btnContacts.className = "w-12 h-12 rounded-xl flex flex-col items-center justify-center text-xs gap-1 text-slate-300 hover:bg-white/10 transition";
-            btnBackup.className = "w-12 h-12 rounded-xl flex flex-col items-center justify-center text-xs gap-1 text-slate-300 hover:bg-white/10 transition";
+            const inactiveCls = "w-12 h-12 rounded-xl flex flex-col items-center justify-center text-xs gap-1 text-slate-300 hover:bg-white/10 transition";
+            const activeCls = "w-12 h-12 rounded-xl flex flex-col items-center justify-center text-xs gap-1 bg-white/10 text-white transition";
+
+            if (btnChat && !btnChat.classList.contains('hidden')) btnChat.className = inactiveCls;
+            if (btnContacts && !btnContacts.classList.contains('hidden')) btnContacts.className = inactiveCls;
+            if (btnBackup && !btnBackup.classList.contains('hidden')) btnBackup.className = inactiveCls;
+            if (btnCloud && !btnCloud.classList.contains('hidden')) btnCloud.className = inactiveCls;
+
+            chatView.classList.add('hidden');
+            backupView.classList.add('hidden');
+            cloudView.classList.add('hidden');
 
             if (tab === 'chat') {
                 chatView.classList.remove('hidden');
-                backupView.classList.add('hidden');
-                btnChat.className = "w-12 h-12 rounded-xl flex flex-col items-center justify-center text-xs gap-1 bg-white/10 text-white transition";
+                btnChat.className = activeCls;
                 loadUsers();
             } else if (tab === 'contacts') {
                 chatView.classList.remove('hidden');
-                backupView.classList.add('hidden');
-                btnContacts.className = "w-12 h-12 rounded-xl flex flex-col items-center justify-center text-xs gap-1 bg-white/10 text-white transition";
+                btnContacts.className = activeCls;
                 loadUsers();
             } else if (tab === 'backup') {
-                chatView.classList.add('hidden');
                 backupView.classList.remove('hidden');
-                btnBackup.className = "w-12 h-12 rounded-xl flex flex-col items-center justify-center text-xs gap-1 bg-white/10 text-white transition";
+                btnBackup.className = activeCls;
                 loadCitcatBackups();
+            } else if (tab === 'cloud_monitor') {
+                cloudView.classList.remove('hidden');
+                btnCloud.className = activeCls;
+                loadCloudMonitor();
+            }
+        }
+
+        async function loadCloudMonitor() {
+            const body = document.getElementById('cloudMonitorTableBody');
+            try {
+                const res = await fetch('api.php?action=admin_cloud_monitor');
+                const data = await res.json();
+                if (data.status === 'success') {
+                    document.getElementById('cloudStatUsers').textContent = data.total_users;
+                    document.getElementById('cloudStatMessages').textContent = data.total_messages;
+                    document.getElementById('cloudStatTime').textContent = 'Waktu Cloud: ' + data.cloud_time;
+
+                    if (data.messages.length === 0) {
+                        body.innerHTML = '<tr><td colspan="4" class="py-6 text-center text-slate-400">Belum ada pesan masuk di Cloud Database.</td></tr>';
+                        return;
+                    }
+
+                    body.innerHTML = data.messages.map(m => `
+                        <tr class="hover:bg-slate-50 transition">
+                            <td class="py-3 font-mono text-slate-500 whitespace-nowrap">${escapeHtml(m.sent_at)}</td>
+                            <td class="py-3 font-medium text-[#172E54]">${escapeHtml(m.sender_name)} <span class="text-slate-400 font-normal">(@${escapeHtml(m.sender_username)})</span></td>
+                            <td class="py-3 font-medium text-[#172E54]">${escapeHtml(m.receiver_name)} <span class="text-slate-400 font-normal">(@${escapeHtml(m.receiver_username)})</span></td>
+                            <td class="py-3 text-slate-700">${escapeHtml(m.message_text)}</td>
+                        </tr>
+                    `).join('');
+                } else {
+                    body.innerHTML = `<tr><td colspan="4" class="py-6 text-center text-rose-500">${escapeHtml(data.message)}</td></tr>`;
+                }
+            } catch (err) {
+                body.innerHTML = '<tr><td colspan="4" class="py-6 text-center text-rose-500">Gagal memuat data monitoring cloud.</td></tr>';
             }
         }
 
