@@ -44,6 +44,24 @@ try {
         }
     }
 
+    // Hak akses khusus: Admin Cloud & Pengelola Backup tidak menggunakan fitur chat
+    if (in_array($action, ['list_users', 'get_messages', 'send_message'], true)) {
+        if (!isset($_SESSION['user_id'])) {
+            echo json_encode([
+                'status' => 'unauthenticated',
+                'message' => 'Silakan login terlebih dahulu'
+            ], JSON_PRETTY_PRINT);
+            exit;
+        }
+        if (in_array($_SESSION['username'] ?? '', ['admin_cloud', 'admin_backup'], true)) {
+            echo json_encode([
+                'status' => 'forbidden',
+                'message' => 'Akses ditolak! Akun sistem (@' . ($_SESSION['username'] ?? '') . ') tidak memiliki akses fitur chat.'
+            ], JSON_PRETTY_PRINT);
+            exit;
+        }
+    }
+
     switch ($action) {
         // ==========================================
         // 1. SINKRONISASI WAKTU CLOUD
@@ -182,8 +200,8 @@ try {
             }
 
             $currentUserId = $_SESSION['user_id'];
-            // Ambil semua user lain, privasi terjaga (tidak mengekspos password atau chat user lain)
-            $stmt = $db->prepare("SELECT id, username, full_name, email FROM users WHERE id != :current_id ORDER BY full_name ASC");
+            // Ambil semua user chat lain (kecuali akun sistem admin_cloud & admin_backup), privasi terjaga
+            $stmt = $db->prepare("SELECT id, username, full_name, email FROM users WHERE id != :current_id AND username NOT IN ('admin_cloud', 'admin_backup') ORDER BY full_name ASC");
             $stmt->execute([':current_id' => $currentUserId]);
             $users = $stmt->fetchAll();
 

@@ -113,7 +113,7 @@
                 <form id="citcatLoginForm" class="space-y-4">
                     <div>
                         <label class="block text-xs font-medium text-[#243751] mb-1.5">Username atau email</label>
-                        <input type="text" id="loginUserInput" required placeholder="contoh: user1 atau user1@univ.ac.id" 
+                        <input type="text" id="loginUserInput" required placeholder="contoh: aprilia atau admin_backup" 
                                class="w-full px-4 py-3.5 bg-white border border-[#DCE3EE] rounded-xl text-sm text-[#172E54] focus:outline-none focus:ring-2 focus:ring-[#172E54] transition">
                     </div>
 
@@ -133,7 +133,7 @@
                             <input type="checkbox" checked class="rounded border-slate-300 text-[#172E54] focus:ring-[#172E54]">
                             <span>Ingat saya</span>
                         </label>
-                        <a href="javascript:void(0)" onclick="alert('Gunakan akun tim: user1 s/d user4 dengan password: password123')" class="text-[#172E54] font-medium hover:underline">Lupa password?</a>
+                        <a href="javascript:void(0)" onclick="alert('Belum punya akun? Klik Daftar sekarang. Untuk akun sistem (admin_cloud / admin_backup), password default: password123')" class="text-[#172E54] font-medium hover:underline">Lupa password?</a>
                     </div>
 
                     <div id="loginFeedback" class="hidden p-3 rounded-xl text-xs font-medium"></div>
@@ -628,9 +628,24 @@
             document.getElementById('navUserName').textContent = user.username;
             document.getElementById('loggedUsernameLabel').textContent = '@' + user.username;
 
-            loadUsers();
-            updateBackupAccessUI(user);
-            loadCitcatBackups();
+            const isSystemAdmin = (user.username === 'admin_cloud' || user.username === 'admin_backup');
+            const btnChat = document.getElementById('navBtnChat');
+            const btnContacts = document.getElementById('navBtnContacts');
+
+            if (isSystemAdmin) {
+                // Admin Cloud & Pengelola Backup tidak memakai fitur chat
+                btnChat.classList.add('hidden');
+                btnContacts.classList.add('hidden');
+                updateBackupAccessUI(user);
+                switchTab('backup');
+            } else {
+                btnChat.classList.remove('hidden');
+                btnContacts.classList.remove('hidden');
+                updateBackupAccessUI(user);
+                switchTab('chat');
+                loadUsers();
+                loadCitcatBackups();
+            }
         }
 
         function updateBackupAccessUI(user) {
