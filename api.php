@@ -14,6 +14,7 @@
  * - get_server_time (Sinkronisasi Waktu Cloud)
  */
 
+date_default_timezone_set('Asia/Jakarta');
 session_start();
 header('Content-Type: application/json; charset=utf-8');
 
@@ -26,7 +27,10 @@ $response = ['status' => 'error', 'message' => 'Aksi tidak valid'];
 try {
     $db = getDbConnection();
 
-    // Hak akses khusus: Backup & Restore hanya boleh dijalankan oleh akun Pengelola Backup (admin_backup)
+    // Hak akses Backup & Restore:
+    // - admin_backup: full backup & restore seluruh database
+    // - user biasa: backup & restore chat miliknya sendiri saja
+    // - admin_cloud: tidak mengakses fitur backup
     if (in_array($action, ['backup_db', 'list_backups', 'restore_db'], true)) {
         if (!isset($_SESSION['user_id'])) {
             echo json_encode([
@@ -35,10 +39,10 @@ try {
             ], JSON_PRETTY_PRINT);
             exit;
         }
-        if (($_SESSION['username'] ?? '') !== 'admin_backup') {
+        if (($_SESSION['username'] ?? '') === 'admin_cloud') {
             echo json_encode([
                 'status' => 'forbidden',
-                'message' => 'Akses ditolak! Fitur Backup & Restore hanya khusus untuk Pengelola Backup (@admin_backup).'
+                'message' => 'Akses ditolak! Admin Cloud tidak mengelola file backup lokal.'
             ], JSON_PRETTY_PRINT);
             exit;
         }
@@ -291,28 +295,63 @@ try {
                 mkdir(BACKUP_DIR, 0777, true);
             }
 
-            // Generate nama file unik dengan timestamp cloud
-            $timestamp = date('Y-m-d_H-i-s');
-            $filename = "backup_cloud_db_{$timestamp}.sql";
-            $filepath = BACKUP_DIR . $filename;
+            $currentUserId = (int)$_SESSION['user_id'];
+            $currentUsername = $_SESSION['username'] ?? 'user';
+            $safeUsername = preg_replace('/[^a-zA-Z0-9_-]/', '_', $currentUsername);
+            $cloudTime = getCloudServerTime();
+            $timestamp = date('Y-m-d_H-i-s', strtotime($cloudTime));
 
-            // Dump data tabel users dan messages
-            $tables = ['users', 'messages'];
-            $sqlContent = "-- BACKUP SISTEM TERDISTRIBUSI\n-- Timestamp: " . getCloudServerTime() . "\n\n";
+            if ($currentUsername === 'admin_backup') {
+                // ADMIN BACKUP: Full backup semua tabel & semua chat
+                $filename = "backup_cloud_db_{$timestamp}.sql";
+                $filepath = BACKUP_DIR . $filename;
+                $tables = ['users', 'messages'];
+                $sqlContent = "-- FULL BACKUP SISTEM TERDISTRIBUSI (ADMIN BACKUP)\n-- Timestamp: {$cloudTime}\n\n";
 
-            foreach ($tables as $table) {
-                // Skema Create Table
-                $stmt = $db->query("SHOW CREATE TABLE `{$table}`");
-                $createTableRow = $stmt->fetch(PDO::FETCH_NUM);
-                $sqlContent .= "DROP TABLE IF EXISTS `{$table}`;\n";
-                $sqlContent .= $createTableRow[1] . ";\n\n";
+                foreach ($tables as $table) {
+                    $stmt = $db->query("SHOW CREATE TABLE `{$table}`");
+                    $createTableRow = $stmt->fetch(PDO::FETCH_NUM);
+                    $sqlContent .= "DROP TABLE IF EXISTS `{$table}`;\n";
+                    $sqlContent .= $createTableRow[1] . ";\n\n";
 
-                // Isi Data
-                $stmt = $db->query("SELECT * FROM `{$table}`");
+                    $stmt = $db->query("SELECT * FROM `{$table}`");
+                    $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+                    if (!empty($rows)) {
+                        $sqlContent .= "INSERT INTO `{$table}` VALUES\n";
+                        $valueLines = [];
+                        foreach ($rows as $row) {
+                            $values = array_map(function($val) use ($db) {
+                                return $val === null ? "NULL" : $db->quote($val);
+                            }, array_values($row));
+                            $valueLines[] = "(" . implode(", ", $values) . ")";
+                        }
+                        $sqlContent .= implode(",\n", $valueLines) . ";\n\n";
+                    }
+                }
+
+                file_put_contents($filepath, $sqlContent);
+
+                $response = [
+                    'status' => 'success',
+                    'message' => "Full backup seluruh database berhasil disimpan di PC Backup!",
+                    'file_name' => $filename,
+                    'file_path' => realpath($filepath),
+                    'file_size' => filesize($filepath) . ' bytes',
+                    'cloud_time' => $cloudTime
+                ];
+            } else {
+                // USER BIASA: Hanya backup pesan chat miliknya sendiri (privasi terjaga)
+                $filename = "backup_chat_{$safeUsername}_{$timestamp}.sql";
+                $filepath = BACKUP_DIR . $filename;
+
+                $stmt = $db->prepare("SELECT id, sender_id, receiver_id, message_text, sent_at, is_read FROM messages WHERE sender_id = :me OR receiver_id = :me ORDER BY sent_at ASC");
+                $stmt->execute([':me' => $currentUserId]);
                 $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+                $sqlContent = "-- BACKUP CHAT PRIBADI CITCAT\n-- Pemilik: @{$currentUsername}\n-- Timestamp: {$cloudTime}\n\n";
                 if (!empty($rows)) {
-                    $sqlContent .= "INSERT INTO `{$table}` VALUES\n";
+                    $sqlContent .= "INSERT IGNORE INTO `messages` (`id`, `sender_id`, `receiver_id`, `message_text`, `sent_at`, `is_read`) VALUES\n";
                     $valueLines = [];
                     foreach ($rows as $row) {
                         $values = array_map(function($val) use ($db) {
@@ -320,27 +359,42 @@ try {
                         }, array_values($row));
                         $valueLines[] = "(" . implode(", ", $values) . ")";
                     }
-                    $sqlContent .= implode(",\n", $valueLines) . ";\n\n";
+                    $sqlContent .= implode(",\n", $valueLines) . ";\n";
+                } else {
+                    $sqlContent .= "-- Belum ada riwayat percakapan untuk @{$currentUsername}.\n";
                 }
+
+                file_put_contents($filepath, $sqlContent);
+
+                $response = [
+                    'status' => 'success',
+                    'message' => "Backup chat pribadi (@{$currentUsername}) berhasil disimpan di PC!",
+                    'file_name' => $filename,
+                    'file_path' => realpath($filepath),
+                    'file_size' => filesize($filepath) . ' bytes',
+                    'total_messages' => count($rows),
+                    'cloud_time' => $cloudTime
+                ];
             }
-
-            file_put_contents($filepath, $sqlContent);
-
-            $response = [
-                'status' => 'success',
-                'message' => "Backup berhasil disimpan di desktop/storage lokal!",
-                'file_name' => $filename,
-                'file_path' => realpath($filepath),
-                'file_size' => filesize($filepath) . ' bytes',
-                'cloud_time' => getCloudServerTime()
-            ];
             break;
 
         case 'list_backups':
+            $currentUsername = $_SESSION['username'] ?? 'user';
+            $safeUsername = preg_replace('/[^a-zA-Z0-9_-]/', '_', $currentUsername);
+            $userPrefix = "backup_chat_{$safeUsername}_";
+
             $files = [];
             if (file_exists(BACKUP_DIR)) {
                 foreach (scandir(BACKUP_DIR) as $file) {
-                    if (pathinfo($file, PATHINFO_EXTENSION) === 'sql') {
+                    if (pathinfo($file, PATHINFO_EXTENSION) !== 'sql') {
+                        continue;
+                    }
+                    // admin_backup melihat full backup; user biasa hanya melihat backup chat miliknya sendiri
+                    $isVisible = ($currentUsername === 'admin_backup')
+                        ? (strpos($file, 'backup_cloud_db_') === 0)
+                        : (strpos($file, $userPrefix) === 0);
+
+                    if ($isVisible) {
                         $files[] = [
                             'name' => $file,
                             'size' => filesize(BACKUP_DIR . $file) . ' bytes',
@@ -356,6 +410,8 @@ try {
             break;
 
         case 'restore_db':
+            $currentUsername = $_SESSION['username'] ?? 'user';
+            $safeUsername = preg_replace('/[^a-zA-Z0-9_-]/', '_', $currentUsername);
             $filename = basename($_POST['filename'] ?? '');
             $filepath = BACKUP_DIR . $filename;
 
@@ -364,15 +420,23 @@ try {
                 break;
             }
 
+            if ($currentUsername !== 'admin_backup' && strpos($filename, "backup_chat_{$safeUsername}_") !== 0) {
+                $response = ['status' => 'forbidden', 'message' => 'Akses ditolak! Anda hanya dapat memulihkan file backup chat milik Anda sendiri.'];
+                break;
+            }
+
             $sql = file_get_contents($filepath);
-            // Nonaktifkan foreign key check sementara agar restore lancar
-            $db->exec("SET FOREIGN_KEY_CHECKS = 0;");
-            $db->exec($sql);
-            $db->exec("SET FOREIGN_KEY_CHECKS = 1;");
+            if (trim($sql) !== '') {
+                $db->exec("SET FOREIGN_KEY_CHECKS = 0;");
+                $db->exec($sql);
+                $db->exec("SET FOREIGN_KEY_CHECKS = 1;");
+            }
 
             $response = [
                 'status' => 'success',
-                'message' => "Pemulihan (Restore) database dari file {$filename} berhasil!",
+                'message' => ($currentUsername === 'admin_backup')
+                    ? "Pemulihan (Restore) seluruh database dari file {$filename} berhasil!"
+                    : "Pemulihan (Restore) chat pribadi dari file {$filename} berhasil!",
                 'cloud_time' => getCloudServerTime()
             ];
             break;

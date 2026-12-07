@@ -649,22 +649,27 @@
         }
 
         function updateBackupAccessUI(user) {
-            const isBackupAdmin = (user && user.username === 'admin_backup');
+            const username = user ? user.username : '';
             const btnBackup = document.getElementById('btnTriggerBackup');
             const roleHint = document.getElementById('backupRoleHint');
 
             if (!btnBackup || !roleHint) return;
 
-            if (isBackupAdmin) {
+            if (username === 'admin_backup') {
                 btnBackup.disabled = false;
                 btnBackup.className = "px-6 py-3 bg-[#DCE8FF] hover:bg-white text-[#172E54] font-semibold rounded-xl text-xs sm:text-sm shadow transition flex items-center gap-2";
-                btnBackup.innerHTML = '<i class="fa-solid fa-download"></i> Minta backup sekarang';
-                roleHint.textContent = "Tidak menggunakan Google Drive.";
-            } else {
+                btnBackup.innerHTML = '<i class="fa-solid fa-download"></i> Minta full backup sekarang';
+                roleHint.textContent = "Mencadangkan seluruh tabel users & semua chat ke PC.";
+            } else if (username === 'admin_cloud') {
                 btnBackup.disabled = true;
                 btnBackup.className = "px-6 py-3 bg-white/10 text-slate-300 font-semibold rounded-xl text-xs sm:text-sm cursor-not-allowed flex items-center gap-2 border border-white/10";
-                btnBackup.innerHTML = '<i class="fa-solid fa-lock"></i> Khusus Pengelola Backup (@admin_backup)';
-                roleHint.textContent = "Login sebagai @admin_backup untuk membuat atau memulihkan cadangan.";
+                btnBackup.innerHTML = '<i class="fa-solid fa-cloud"></i> Mode Pantau Cloud DB (@admin_cloud)';
+                roleHint.textContent = "Backup dikelola oleh @admin_backup (full) dan masing-masing pengguna (chat pribadi).";
+            } else {
+                btnBackup.disabled = false;
+                btnBackup.className = "px-6 py-3 bg-[#DCE8FF] hover:bg-white text-[#172E54] font-semibold rounded-xl text-xs sm:text-sm shadow transition flex items-center gap-2";
+                btnBackup.innerHTML = '<i class="fa-solid fa-download"></i> Backup chat saya sekarang';
+                roleHint.textContent = "Hanya mencadangkan percakapan milikmu sendiri ke PC lokal.";
             }
         }
 
@@ -878,7 +883,11 @@
         }
 
         async function triggerCitcatRestore(filename) {
-            if (!confirm(`Peringatan: Memulihkan database dari ${filename} akan menimpa data TiDB Cloud saat ini. Lanjutkan?`)) return;
+            const isBackupAdmin = (currentAuthUser && currentAuthUser.username === 'admin_backup');
+            const confirmMsg = isBackupAdmin
+                ? `Peringatan: Memulihkan full database dari ${filename} akan menimpa seluruh data TiDB Cloud saat ini. Lanjutkan?`
+                : `Pulihkan riwayat chat pribadimu dari ${filename}? Chat pengguna lain tidak akan terpengaruh.`;
+            if (!confirm(confirmMsg)) return;
             const fd = new FormData();
             fd.append('filename', filename);
 
