@@ -368,10 +368,10 @@
                             </p>
                         </div>
                         <div class="flex flex-wrap items-center gap-4 pt-2">
-                            <button onclick="triggerCitcatBackup()" class="px-6 py-3 bg-[#DCE8FF] hover:bg-white text-[#172E54] font-semibold rounded-xl text-xs sm:text-sm shadow transition flex items-center gap-2">
+                            <button id="btnTriggerBackup" onclick="triggerCitcatBackup()" class="px-6 py-3 bg-[#DCE8FF] hover:bg-white text-[#172E54] font-semibold rounded-xl text-xs sm:text-sm shadow transition flex items-center gap-2">
                                 <i class="fa-solid fa-download"></i> Minta backup sekarang
                             </button>
-                            <span class="text-xs text-[#AABFD9]">Tidak menggunakan Google Drive.</span>
+                            <span id="backupRoleHint" class="text-xs text-[#AABFD9]">Tidak menggunakan Google Drive.</span>
                         </div>
                     </div>
 
@@ -629,7 +629,28 @@
             document.getElementById('loggedUsernameLabel').textContent = '@' + user.username;
 
             loadUsers();
+            updateBackupAccessUI(user);
             loadCitcatBackups();
+        }
+
+        function updateBackupAccessUI(user) {
+            const isBackupAdmin = (user && user.username === 'admin_backup');
+            const btnBackup = document.getElementById('btnTriggerBackup');
+            const roleHint = document.getElementById('backupRoleHint');
+
+            if (!btnBackup || !roleHint) return;
+
+            if (isBackupAdmin) {
+                btnBackup.disabled = false;
+                btnBackup.className = "px-6 py-3 bg-[#DCE8FF] hover:bg-white text-[#172E54] font-semibold rounded-xl text-xs sm:text-sm shadow transition flex items-center gap-2";
+                btnBackup.innerHTML = '<i class="fa-solid fa-download"></i> Minta backup sekarang';
+                roleHint.textContent = "Tidak menggunakan Google Drive.";
+            } else {
+                btnBackup.disabled = true;
+                btnBackup.className = "px-6 py-3 bg-white/10 text-slate-300 font-semibold rounded-xl text-xs sm:text-sm cursor-not-allowed flex items-center gap-2 border border-white/10";
+                btnBackup.innerHTML = '<i class="fa-solid fa-lock"></i> Khusus Pengelola Backup (@admin_backup)';
+                roleHint.textContent = "Login sebagai @admin_backup untuk membuat atau memulihkan cadangan.";
+            }
         }
 
         async function handleLogout() {
@@ -813,6 +834,10 @@
             try {
                 const res = await fetch('api.php?action=list_backups');
                 const data = await res.json();
+                if (data.status === 'forbidden') {
+                    tableBody.innerHTML = `<tr><td colspan="4" class="py-4 text-center text-amber-700 bg-amber-50/70 rounded-xl"><i class="fa-solid fa-lock mr-1"></i> ${escapeHtml(data.message)}</td></tr>`;
+                    return;
+                }
                 if (data.status === 'success') {
                     if (data.backups.length === 0) {
                         tableBody.innerHTML = '<tr><td colspan="4" class="py-4 text-center text-slate-400">Belum ada file backup di folder /backups/.</td></tr>';

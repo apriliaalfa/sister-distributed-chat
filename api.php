@@ -26,6 +26,24 @@ $response = ['status' => 'error', 'message' => 'Aksi tidak valid'];
 try {
     $db = getDbConnection();
 
+    // Hak akses khusus: Backup & Restore hanya boleh dijalankan oleh akun Pengelola Backup (admin_backup)
+    if (in_array($action, ['backup_db', 'list_backups', 'restore_db'], true)) {
+        if (!isset($_SESSION['user_id'])) {
+            echo json_encode([
+                'status' => 'unauthenticated',
+                'message' => 'Silakan login terlebih dahulu'
+            ], JSON_PRETTY_PRINT);
+            exit;
+        }
+        if (($_SESSION['username'] ?? '') !== 'admin_backup') {
+            echo json_encode([
+                'status' => 'forbidden',
+                'message' => 'Akses ditolak! Fitur Backup & Restore hanya khusus untuk Pengelola Backup (@admin_backup).'
+            ], JSON_PRETTY_PRINT);
+            exit;
+        }
+    }
+
     switch ($action) {
         // ==========================================
         // 1. SINKRONISASI WAKTU CLOUD

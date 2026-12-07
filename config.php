@@ -29,6 +29,8 @@ function getDbConnection() {
             ];
 
             $pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
+            // Sinkronkan zona waktu sesi TiDB Cloud ke WIB (UTC+7) agar tetap memakai jam server cloud dalam waktu Indonesia
+            $pdo->exec("SET time_zone = '+07:00'");
         } catch (PDOException $e) {
             die(json_encode([
                 'status' => 'error',
